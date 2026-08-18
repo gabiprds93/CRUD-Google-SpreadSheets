@@ -5,17 +5,39 @@ let provinces = [];
 let districts = [];
 let schools = [];
 
+const RANGES = {
+  departments: 'DEPARTAMENTOS!A2:Z100',
+  provinces: 'PROVINCIAS!A2:Z200',
+  districts: 'DISTRITOS!A2:Z1800',
+  schools: 'COLEGIOS!A2:Z28600'
+};
+
 $(document).ready(function() {
   $("#female").attr('checked', true);
   $("#4to").attr('checked', true);
-  fillFirstSelect();
-  getProvinces();
-  getDistricts();
-  getSchools();
+  loadSheetData();
 });
+
+function showMessage(message) {
+  const element = document.getElementById("message");
+  if (element) {
+    element.textContent = message;
+    element.hidden = false;
+  }
+}
+
+function clearMessage() {
+  const element = document.getElementById("message");
+  if (element) {
+    element.textContent = '';
+    element.hidden = true;
+  }
+}
 
 // Make an AJAX call to Google Script
 function insertValue(event) {
+  event.preventDefault();
+
   let data = {};
   let url = '';
 
@@ -42,84 +64,71 @@ function insertValue(event) {
     &nameStudent=${data.nameStudent}&dniStudent=${data.dniStudent}&genderStudent=${data.genderStudent}&gradeStudent=${data.gradeStudent}
     &sectionStudent=${data.sectionStudent}&department=${data.department}&province=${data.province}&district=${data.district}
     &school=${data.school}&schoolId=${data.schoolId}&action=insert`;
-  
+
+  const submitButton = $("button[type=submit]");
+  submitButton.prop("disabled", true);
+  clearMessage();
+
   jQuery.ajax({
     crossDomain: true,
     url: url ,
     method: "GET",
     dataType: "jsonp"
+  }).done(function() {
+    window.location.href = '/CRUD-Google-SpreadSheets/thanksPage.html';
+  }).fail(function(jqXHR, textStatus, errorThrown) {
+    console.error("El registro no se pudo enviar:", textStatus, errorThrown);
+    showMessage("No se pudo enviar el registro. Verifique su conexión e intente nuevamente.");
+    submitButton.prop("disabled", false);
   });
-  window.location.href = '/CRUD-Google-SpreadSheets/thanksPage.html';
-  event.preventDefault();
 }
 
-async function fillFirstSelect(){
-  const departments =  await getDepartments();
-  fillDepartments(departments);
+async function loadSheetData() {
+  try {
+    const [departmentsData, provincesData, districtsData, schoolsData] = await Promise.all([
+      getRangeValues(RANGES.departments),
+      getRangeValues(RANGES.provinces),
+      getRangeValues(RANGES.districts),
+      getRangeValues(RANGES.schools)
+    ]);
+
+    provinces = provincesData;
+    districts = districtsData;
+    schools = schoolsData;
+
+    fillDepartments(departmentsData);
+    clearMessage();
+  } catch (err) {
+    console.error("No se pudieron cargar los datos de la hoja de cálculo:", err);
+    showMessage("No se pudieron cargar los datos del formulario. Recargue la página e intente nuevamente.");
+    $("button[type=submit]").prop("disabled", true);
+  }
 }
 
-function getDepartments(){
-  range = 'DEPARTAMENTOS!A2:Z100';
+async function getRangeValues(range) {
+  const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(range)}?access_token=${apiKey}&key=${apiKey}`);
 
-  return fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?access_token=${apiKey}&key=${apiKey}`)
-  .then((response) => {
-    return response.json()
-  }).then((data) => {
-    return departments = data.values
-  }).catch(err => {
-    console.log(err);
-  })
-}
+  if (!response.ok) {
+    throw new Error(`La petición del rango "${range}" falló con estado ${response.status} ${response.statusText}`);
+  }
 
-function getProvinces(){
-  range = 'PROVINCIAS!A2:Z200';
+  const data = await response.json();
 
-  fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?access_token=${apiKey}&key=${apiKey}`)
-  .then((response) => {
-    return response.json()
-  }).then((data) => {
-    provinces = data.values
-  }).catch(err => {
-    console.log(err);
-  })
-}
+  if (!Array.isArray(data.values)) {
+    throw new Error(`La respuesta del rango "${range}" no contiene valores`);
+  }
 
-function getDistricts(){
-  range = 'DISTRITOS!A2:Z1800';
-
-  fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?access_token=${apiKey}&key=${apiKey}`)
-  .then((response) => {
-    return response.json()
-  }).then((data) => {
-    districts = data.values
-  }).catch(err => {
-    console.log(err);
-  })
-}
-
-function getSchools(){
-  range = 'COLEGIOS!A2:Z28600';
-
-  fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?access_token=${apiKey}&key=${apiKey}`)
-  .then((response) => {
-    return response.json()
-  }).then((data) => {
-    schools = data.values
-  }).catch(err => {
-    console.log(err);
-  })
+  return data.values;
 }
 
 function fillDepartments(departments){
   let selectDepartments = document.getElementById("departments");
-  if(departments){
-    departments.forEach(item => {
-      let option = document.createElement("option");
-      option.text = item[1];
-      option.value = item[1];
-      selectDepartments.add(option);
-    });
-  }
+  departments.forEach(item => {
+    let option = document.createElement("option");
+    option.text = item[1];
+    option.value = item[1];
+    selectDepartments.add(option);
+  });
 }
 
 function fillProvinces(){
@@ -132,16 +141,14 @@ function fillProvinces(){
   selectDistricts.innerHTML = '<option value="">Lista desplegable</option>';
   selectSchools.innerHTML = '<option value="">Lista desplegable</option>';
 
-  if(provinces){
-    provinces.forEach(item => {
-      if(item[1] === departmentSelected){
-        let option = document.createElement("option");
-        option.text = item[2];
-        option.value = item[2];
-        selectProvinces.add(option);
-      }
-    })
-  }
+  provinces.forEach(item => {
+    if(item[1] === departmentSelected){
+      let option = document.createElement("option");
+      option.text = item[2];
+      option.value = item[2];
+      selectProvinces.add(option);
+    }
+  })
 }
 
 function fillDistricts(){
@@ -152,16 +159,14 @@ function fillDistricts(){
   selectDistricts.innerHTML = '<option value="">Lista desplegable</option>';
   selectSchools.innerHTML = '<option value="">Lista desplegable</option>';
 
-  if(districts){
-    districts.forEach(item => {
-      if(item[1] === provinceSelected){
-        let option = document.createElement("option");
-        option.text = item[2];
-        option.value = item[2];
-        selectDistricts.add(option);
-      }
-    })
-  }
+  districts.forEach(item => {
+    if(item[1] === provinceSelected){
+      let option = document.createElement("option");
+      option.text = item[2];
+      option.value = item[2];
+      selectDistricts.add(option);
+    }
+  })
 }
 
 function fillShools(){
@@ -170,14 +175,12 @@ function fillShools(){
 
   selectSchools.innerHTML = '<option value="">Lista desplegable</option>';
 
-  if(schools){
-    schools.forEach(item => {
-      if(item[1] === districtSelected){
-        let option = document.createElement("option");
-        option.text = item[2];
-        option.value = item[3];
-        selectSchools.add(option);
-      }
-    })
-  }
+  schools.forEach(item => {
+    if(item[1] === districtSelected){
+      let option = document.createElement("option");
+      option.text = item[2];
+      option.value = item[3];
+      selectSchools.add(option);
+    }
+  })
 }
