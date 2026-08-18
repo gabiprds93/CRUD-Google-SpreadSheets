@@ -1,6 +1,7 @@
-let script_url = "https://script.google.com/macros/s/AKfycbwb7sMr9uweR-7d2jxzCYvXMtEBYDuwkG7UQiRlExNeKEttgpJg/exec";
-const spreadsheetId = '1CzuQjA9sxFsENY0_ahL6Uf3Lg08NLqueLOvtpS6qqd0';
-const apiKey = 'AIzaSyAisKX0e_9w72XfhRtSIyJA75RvDSTkHgk'; 
+const config = window.APP_CONFIG || {};
+const script_url = config.scriptUrl;
+const spreadsheetId = config.spreadsheetId;
+const apiKey = config.apiKey;
 let provinces = [];
 let districts = [];
 let schools = [];
@@ -14,10 +15,16 @@ $(document).ready(function() {
   getSchools();
 });
 
+function sheetValuesUrl(range) {
+  return `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}` +
+    `/values/${encodeURIComponent(range)}?key=${encodeURIComponent(apiKey)}`;
+}
+
 // Make an AJAX call to Google Script
 function insertValue(event) {
-  let data = {};
-  let url = '';
+  event.preventDefault();
+
+  const data = {};
 
   data.lastNameTutor = $("#lastNameTutor").val();
   data.nameTutor = $("#nameTutor").val();
@@ -37,20 +44,18 @@ function insertValue(event) {
   data.school =	$("select[name=schools] option:selected").text();
   data.schoolId =	$("select[name=schools]").val();
 
-  url = `${script_url}?lastNameTutor=${data.lastNameTutor}&nameTutor=${data.nameTutor}&dniTutor=${data.dniTutor}
-    &cellphoneTutor=${data.cellphoneTutor}&lastNameStudent=${data.lastNameStudent}&mothersLastNameStudent=${data.mothersLastNameStudent}
-    &nameStudent=${data.nameStudent}&dniStudent=${data.dniStudent}&genderStudent=${data.genderStudent}&gradeStudent=${data.gradeStudent}
-    &sectionStudent=${data.sectionStudent}&department=${data.department}&province=${data.province}&district=${data.district}
-    &school=${data.school}&schoolId=${data.schoolId}&action=insert`;
-  
-  jQuery.ajax({
-    crossDomain: true,
-    url: url ,
-    method: "GET",
-    dataType: "jsonp"
+  const params = new URLSearchParams();
+  Object.keys(data).forEach(key => params.set(key, data[key] == null ? '' : data[key]));
+  params.set('action', 'insert');
+
+  fetch(`${script_url}?${params.toString()}`, {
+    method: 'GET',
+    mode: 'no-cors'
+  }).catch(err => {
+    console.log(err);
+  }).then(() => {
+    window.location.href = '/CRUD-Google-SpreadSheets/thanksPage.html';
   });
-  window.location.href = '/CRUD-Google-SpreadSheets/thanksPage.html';
-  event.preventDefault();
 }
 
 async function fillFirstSelect(){
@@ -59,9 +64,9 @@ async function fillFirstSelect(){
 }
 
 function getDepartments(){
-  range = 'DEPARTAMENTOS!A2:Z100';
+  const range = 'DEPARTAMENTOS!A2:Z100';
 
-  return fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?access_token=${apiKey}&key=${apiKey}`)
+  return fetch(sheetValuesUrl(range))
   .then((response) => {
     return response.json()
   }).then((data) => {
@@ -72,9 +77,9 @@ function getDepartments(){
 }
 
 function getProvinces(){
-  range = 'PROVINCIAS!A2:Z200';
+  const range = 'PROVINCIAS!A2:Z200';
 
-  fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?access_token=${apiKey}&key=${apiKey}`)
+  fetch(sheetValuesUrl(range))
   .then((response) => {
     return response.json()
   }).then((data) => {
@@ -85,9 +90,9 @@ function getProvinces(){
 }
 
 function getDistricts(){
-  range = 'DISTRITOS!A2:Z1800';
+  const range = 'DISTRITOS!A2:Z1800';
 
-  fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?access_token=${apiKey}&key=${apiKey}`)
+  fetch(sheetValuesUrl(range))
   .then((response) => {
     return response.json()
   }).then((data) => {
@@ -98,9 +103,9 @@ function getDistricts(){
 }
 
 function getSchools(){
-  range = 'COLEGIOS!A2:Z28600';
+  const range = 'COLEGIOS!A2:Z28600';
 
-  fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${range}?access_token=${apiKey}&key=${apiKey}`)
+  fetch(sheetValuesUrl(range))
   .then((response) => {
     return response.json()
   }).then((data) => {
